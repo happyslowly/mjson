@@ -4,12 +4,21 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from rich.syntax import Syntax
 from textual.app import App, ComposeResult
-from textual.widgets import Tree
+from textual.widgets import Static, TabbedContent, TabPane, Tree
 from textual.widgets.tree import TreeNode
 
 
 class TreeApp(App):
+    BINDINGS = [
+        ("q", "quit", "Quit"),
+        ("h", "cursor_left", "Left"),
+        ("j", "cursor_down", "Down"),
+        ("k", "cursor_up", "Up"),
+        ("l", "cursor_right", "Right"),
+    ]
+
     def __init__(self, file_path: Path, collapse: bool = False, **kwargs):
         super().__init__(**kwargs)
         self._file_path = file_path
@@ -19,13 +28,27 @@ class TreeApp(App):
         with open(self._file_path) as f:
             self._data = json.loads(f.read())
             self._populate(self._tree.root, self._data)
+            pretty_json = json.dumps(self._data, indent=2)
+            syntax = Syntax(
+                pretty_json,
+                "json",
+                theme="github-dark",
+                line_numbers=True,
+                word_wrap=True,
+            )
+            self._json.update(syntax)
+        self.set_focus(self._tree)
 
     def compose(self) -> ComposeResult:
-        self._tree: Tree[str] = Tree("JSON")
-        # root is alreays expanded
-        self._tree.root.expand()
+        with TabbedContent("Viewer", "Text"):
+            with TabPane("Viewer", id="view_tab"):
+                self._tree: Tree[str] = Tree("JSON")
+                self._tree.root.expand()
+                yield self._tree
 
-        yield self._tree
+            with TabPane("Text", id="text_tab"):
+                self._json = Static()
+                yield self._json
 
     def _populate(self, parent: TreeNode, data: Any):
         if isinstance(data, dict):
@@ -64,6 +87,20 @@ class TreeApp(App):
             return f'"{v}"'
         else:
             return str(v)
+
+    def action_cursor_up(self):
+        self._tree.action_cursor_up()
+
+    def action_cursor_down(self):
+        self._tree.action_cursor_down()
+
+    def action_cursor_left(self):
+        if self._tree.cursor_node and self._tree.cursor_node.is_expanded:
+            self._tree.cursor_node.collapse()
+
+    def action_cursor_right(self):
+        if self._tree.cursor_node and not self._tree.cursor_node.is_expanded:
+            self._tree.cursor_node.expand()
 
 
 def parse_args():
